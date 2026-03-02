@@ -1,0 +1,49 @@
+trigger:
+- main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: azure
+  - group: docker
+
+steps:
+- script: |
+    echo Docker build and push.
+    echo "$(dockerPassword)" | docker login -u "$(dockerUsername)" --password-stdin
+    curl -fsSL https://raw.githubusercontent.com/docker/scout-cli/main/install.sh -o install-scout.sh 
+    sh install-scout.sh
+    docker build . -t fe
+    docker scout cves --format only-packages --only-vuln-packages fe
+    docker scout cves --format only-packages --only-vuln-packages fe > docker_scout_report.json
+    docker scout cves --format only-packages --only-vuln-packages fe > docker_scout_report.txt
+    docker tag fe $(dockerUsername)/fe
+    docker push $(dockerUsername)/fe
+    az login --service-principal -u $(appId) -p $(appSecret) --tenant $(tenantId)
+    az webapp config container set \
+      --name nitin-fe \
+      --resource-group 021.nitin \
+      --container-image-name "nitinkushwaha706/fe" \
+      --container-registry-url "docker.io"
+    az webapp config container set \
+      --name nitin-fe \
+      --resource-group 021.nitin \
+      --container-image-name "nitinkushwaha706/fe:latest" \
+      --container-registry-url "docker.io"
+  displayName: 'Docker build and push'
+  
+- task: PublishBuildArtifacts@1
+  displayName: 'Publish docker scout TXT Report'
+  inputs:
+    PathtoPublish: 'docker_scout_report.txt'
+    ArtifactName: 'docker_scout_txt_report'
+    publishLocation: 'Container'
+  
+- task: PublishBuildArtifacts@1
+  displayName: 'Publish docker scout JSON Report'
+  inputs:
+    PathtoPublish: 'docker_scout_report.json'
+    ArtifactName: 'docker_scout_json_report'
+    publishLocation: 'Container'
+ 
